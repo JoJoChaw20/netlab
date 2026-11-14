@@ -1,0 +1,27 @@
+student_id_last4: "5019"
+
+underlay:
+  network: 10.19.0.0/24
+  mtu: 1500
+
+hypervisors: [hv1, hv2, hv3]
+
+tenants:
+  - name: shop
+    vni: 1019
+    network: 10.19.60.0/24
+    mtu: 1500
+    vms:
+      - [shop1, hv1]
+      - [shop2, hv2]
+      - [shop3, hv3]
+      - [shop4, hv1]
+
+  - name: dev
+    vni: 2019
+    network: 10.19.60.0/24
+    mtu: 1500
+    vms:
+      - [dev1, hv2]
+      - [dev2, hv3]
+      - [dev3, hv2]

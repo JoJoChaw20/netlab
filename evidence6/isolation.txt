@@ -1,0 +1,25 @@
+PING 10.19.60.11 (10.19.60.11) 56(84) bytes of data.
+64 bytes from 10.19.60.11: icmp_seq=1 ttl=64 time=0.522 ms
+64 bytes from 10.19.60.11: icmp_seq=2 ttl=64 time=0.104 ms
+64 bytes from 10.19.60.11: icmp_seq=3 ttl=64 time=0.578 ms
+
+--- 10.19.60.11 ping statistics ---
+3 packets transmitted, 3 received, 0% packet loss, time 2074ms
+rtt min/avg/max/mdev = 0.104/0.401/0.578/0.211 ms
+10.19.60.11 dev shop1-eth0 lladdr 02:00:03:fb:00:0b REACHABLE
+== captured on dev2 during shop traffic
+tcpdump: verbose output suppressed, use -v[v]... for full protocol decode
+listening on dev2-eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
+
+0 packets captured
+0 packets received by filter
+0 packets dropped by kernel
+== dev tenant reaches its own overlapping address
+PING 10.19.60.11 (10.19.60.11) 56(84) bytes of data.
+64 bytes from 10.19.60.11: icmp_seq=1 ttl=64 time=2.64 ms
+64 bytes from 10.19.60.11: icmp_seq=2 ttl=64 time=0.095 ms
+
+--- 10.19.60.11 ping statistics ---
+2 packets transmitted, 2 received, 0% packet loss, time 1002ms
+rtt min/avg/max/mdev = 0.095/1.366/2.638/1.271 ms
+10.19.60.11 dev dev1-eth0 lladdr 02:00:07:e3:00:0b REACHABLE

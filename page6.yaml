@@ -1,0 +1,89 @@
+repository: https://github.com/JoJoChaw20/netlab
+answers:
+  design:
+    question: 'Describe your design: hypervisors, tenants, VNIs and addresses. Which tenants overlap,
+      and why did you place each VM where you did?'
+    answer: 'My design has three hypervisors, hv1 to hv3, using 10.19.0.1 to 10.19.0.3 on the 10.19.0.0/24
+      underlay. The shop tenant uses VNI 1019 and the dev tenant uses VNI 2019. Both use 10.19.60.0/24,
+      deliberately reusing addresses .10, .11 and .12.
+
+
+      Shop has four VMs: shop1 and shop4 on hv1, shop2 on hv2, and shop3 on hv3. Dev has dev1 and dev3
+      on hv2, and dev2 on hv3. This placement tests communication across all three hypervisors, between
+      VMs on the same hypervisor, and on hypervisors hosting both tenants. All 18 directed within-tenant
+      connectivity tests passed.'
+  isolation:
+    question: Two of your VMs have the same IP address. Using your evidence, explain how a ping reaches
+      the right one — and what would have to go wrong for one tenant to see another's traffic.
+    answer: 'Shop2 and dev2 both use 10.19.60.11. A ping from shop1 resolved this address to shop2''s
+      MAC, 02:00:03:fb:00:0b. A ping from dev1 resolved it to dev2''s different MAC, 02:00:07:e3:00:0b.
+      Both pings succeeded. During the shop ping, a capture on dev2 recorded zero ARP or ICMP packets.
+
+
+      Each tenant has its own bridge and VXLAN device on each participating hypervisor. VNI 1019 carries
+      shop traffic and VNI 2019 carries dev traffic, so the overlapping addresses remain in separate layer-2
+      networks. A wrong VM-to-bridge connection, an incorrect VNI, or an unintended connection between
+      the tenant bridges could break this isolation.'
+  flood_learn:
+    question: Using your evidence, explain what was flooded, to which hypervisors, and what each VTEP
+      learned. With 50 hypervisors in one VNI, how many copies would one broadcast need — and how would
+      EVPN change that?
+    answer: 'Before traffic, hv1''s VXLAN table contained the two permanent all-zero flood entries for
+      10.19.0.2 and 10.19.0.3, with no learned remote VM MACs. Shop1''s ARP request for 10.19.60.11 was
+      replicated to hv2 and hv3. The capture on hv3 showed that request inside VXLAN VNI 1019, even though
+      shop2 was on hv2.
+
+
+      After the exchange, hv1 had learned shop2''s MAC, 02:00:03:fb:00:0b, behind 10.19.0.2. Hv3 had learned
+      shop1''s MAC, 02:00:03:fb:00:0a, behind 10.19.0.1 from the flooded request. Hv3 did not need to
+      receive the unicast ping exchange to learn the sender''s location.
+
+
+      With 50 participating hypervisors, head-end replication requires 49 remote copies of one broadcast.
+      EVPN distributes tenant MAC/IP-to-VTEP mappings through BGP instead of discovering remote locations
+      through flooding. ARP suppression can answer requests locally and reduce broadcasts, although remaining
+      broadcast, unknown-unicast and multicast traffic still needs suitable handling.'
+  mtu:
+    question: Compare your two MTU fixes using your measurements. Which would you choose for a data centre,
+      what does each cost, and who has to change what?
+    answer: 'VXLAN over IPv4 adds 50 bytes: inner Ethernet 14, VXLAN 8, UDP 8 and outer IPv4 20. My check_mtu()
+      rejected both tenants in blackhole.yaml because 1500 + 50 exceeds the 1500-byte underlay by 50 bytes.
+      When forced to build, small pings worked, but a 1472-byte ping payload failed and the TCP receiver
+      received zero bytes. The measured DF ping boundary was 1422 bytes working and 1423 failing: 1422
+      + 28 bytes of inner IP/ICMP headers + 50 equals 1500.
+
+
+      Fix A lowers tenant MTUs to 1450 and keeps the underlay at 1500. A 1422-byte payload worked, while
+      1423 was rejected locally with ''message too long, mtu=1450''. TCP delivered 4.04 GBytes at a receiver
+      rate of 6.88 Gbit/s. This requires changing the tenant VM interfaces and their attachment ports,
+      while the underlay can keep its standard MTU. The cost is 50 fewer bytes per maximum-size tenant
+      IP packet.
+
+
+      Fix B keeps tenant MTUs at 1500 and raises the underlay to 9000. A 1472-byte payload worked and
+      1473 was rejected locally with mtu=1500. TCP delivered 3.89 GBytes, but the receiver reported 2.22
+      Gbit/s over an unexpectedly long 15.05-second interval. It also recorded 4537 sender retransmissions,
+      compared with 300 for Fix A. Both fixes restored delivery, but these single virtual-environment
+      runs do not establish a general performance ranking.
+
+
+      I chose Fix A for this design because it works with a standard 1500-byte underlay. Fix B preserves
+      full 1500-byte tenant packets, but the operator must support and configure a sufficient MTU across
+      every underlay link and device. In a fully controlled data centre with verified jumbo-frame support,
+      Fix B would also be reasonable. These measurements run entirely inside Docker and Mininet, so the
+      rates are not physical network benchmarks.'
+  p4:
+    question: If your hypervisors' VTEPs were P4 switches running the lecture's vtep.p4, what would have
+      to fill the vtep_encap table, and how? What would replace flood-and-learn?
+    answer: 'A control-plane program would have to fill vtep_encap at run time. In the lecture''s vtep.p4,
+      the exact-match key is the ingress port and destination MAC address. The controller must use the
+      ingress port''s tenant membership and the destination VM''s location to install the correct VNI,
+      local and remote VTEP IP addresses, outer MAC addresses and output port.
+
+
+      For my fixed design, a controller could derive these entries from overlay.yaml and install them
+      through the switch''s supported runtime interface, such as P4Runtime. It would also need the corresponding
+      vtep_decap entries for local delivery. In a changing network, an EVPN control plane could advertise
+      tenant MAC/IP locations and feed updates to the component programming the P4 tables. Explicit control-plane
+      entries would replace data-plane flood-and-learn; declaring a P4 table alone does not populate it,
+      and the lecture''s vtep_encap defaults to dropping unmatched traffic.'

@@ -508,3 +508,11 @@ originate from the [Week 3 course assignment](https://firdaussahran.github.io/wi
 Week 3 modifications include the four-router ring, summary routes,
 `check_paths()`, negative fixtures, collected evidence, dynamic
 `routing_tables_section()`, reflection answers, navigation and generated page.
+
+## AI Use
+### Week 6
+
+I used ChatGPT to guide the Docker setup, help design the VXLAN overlay,
+implement tenant_commands() and check_mtu(), prepare evidence commands,
+interpret my test results, and draft the page answers. I ran the experiments
+myself and used the actual outputs as evidence.

@@ -1,0 +1,404 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Overlay 5019: my data centre, from data</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 52rem; margin: 2rem auto; padding: 0 1rem; line-height: 1.55; color: #1f2937; }
+  h1 { font-size: 1.6rem; margin-bottom: .2rem; } h2 { margin-top: 2.2rem; border-bottom: 1px solid #e5e7eb; }
+  table { border-collapse: collapse; width: 100%; font-size: .92rem; margin-bottom: 1rem; } th, td { border-bottom: 1px solid #e5e7eb; padding: .35rem .5rem; text-align: left; }
+  pre { background: #111827; color: #f3f4f6; padding: .8rem; border-radius: .4rem; overflow-x: auto; font-size: .82rem; }
+  pre.mermaid { background: none; color: inherit; } pre.missing { background: #fef2f2; color: #991b1b; }
+  .meta, .file { color: #6b7280; font-size: .85rem; } code { font-size: .88em; }
+</style>
+</head>
+<body>
+<p class="meta"><a href="../">← Week 2: my network, built from data</a> · <a href="../week3/">Week 3: routed, from data</a></p>
+<h1>My data centre overlay, from data</h1>
+<p id="summary">3 hypervisors and 2 tenants (7 VMs) on <code>10.19.0.0/16</code>, joined by VXLAN.
+Every tenant's MTU was checked against the underlay before anything was built.</p>
+<p>Repository: <a id="repository" href="https://github.com/JoJoChaw20/netlab">https://github.com/JoJoChaw20/netlab</a></p>
+
+<h2>The design</h2>
+<h3>Hypervisors and the underlay</h3>
+<section id="hypervisors"><p>Underlay <code>10.19.0.0/24</code>, MTU 1500.</p><table><tr><th>Hypervisor</th><th>Underlay address</th><th>VMs</th></tr><tr><td>hv1</td><td><code>10.19.0.1</code></td><td>shop1 (shop), shop4 (shop)</td></tr><tr><td>hv2</td><td><code>10.19.0.2</code></td><td>shop2 (shop), dev1 (dev), dev3 (dev)</td></tr><tr><td>hv3</td><td><code>10.19.0.3</code></td><td>shop3 (shop), dev2 (dev)</td></tr></table></section>
+<section id="tenants"><h3>shop: VNI 1019, <code>10.19.60.0/24</code>, MTU 1450</h3><table><tr><th>VM</th><th>On</th><th>Address</th><th>MAC</th></tr><tr><td>shop1</td><td>hv1</td><td><code>10.19.60.10</code></td><td><code>02:00:03:fb:00:0a</code></td></tr><tr><td>shop2</td><td>hv2</td><td><code>10.19.60.11</code></td><td><code>02:00:03:fb:00:0b</code></td></tr><tr><td>shop3</td><td>hv3</td><td><code>10.19.60.12</code></td><td><code>02:00:03:fb:00:0c</code></td></tr><tr><td>shop4</td><td>hv1</td><td><code>10.19.60.13</code></td><td><code>02:00:03:fb:00:0d</code></td></tr></table>
+<h3>dev: VNI 2019, <code>10.19.60.0/24</code>, MTU 1450</h3><table><tr><th>VM</th><th>On</th><th>Address</th><th>MAC</th></tr><tr><td>dev1</td><td>hv2</td><td><code>10.19.60.10</code></td><td><code>02:00:07:e3:00:0a</code></td></tr><tr><td>dev2</td><td>hv3</td><td><code>10.19.60.11</code></td><td><code>02:00:07:e3:00:0b</code></td></tr><tr><td>dev3</td><td>hv2</td><td><code>10.19.60.12</code></td><td><code>02:00:07:e3:00:0c</code></td></tr></table></section>
+<h3>Diagram</h3>
+<pre class="mermaid" id="diagram">graph TB
+  s1[[underlay switch s1]]
+  hv1[&quot;hv1&lt;br&gt;10.19.0.1&quot;] --- s1
+  hv2[&quot;hv2&lt;br&gt;10.19.0.2&quot;] --- s1
+  hv3[&quot;hv3&lt;br&gt;10.19.0.3&quot;] --- s1
+  shop1(&quot;shop1&lt;br&gt;10.19.60.10&lt;br&gt;shop · VNI 1019&quot;) --- hv1
+  shop2(&quot;shop2&lt;br&gt;10.19.60.11&lt;br&gt;shop · VNI 1019&quot;) --- hv2
+  shop3(&quot;shop3&lt;br&gt;10.19.60.12&lt;br&gt;shop · VNI 1019&quot;) --- hv3
+  shop4(&quot;shop4&lt;br&gt;10.19.60.13&lt;br&gt;shop · VNI 1019&quot;) --- hv1
+  dev1(&quot;dev1&lt;br&gt;10.19.60.10&lt;br&gt;dev · VNI 2019&quot;) --- hv2
+  dev2(&quot;dev2&lt;br&gt;10.19.60.11&lt;br&gt;dev · VNI 2019&quot;) --- hv3
+  dev3(&quot;dev3&lt;br&gt;10.19.60.12&lt;br&gt;dev · VNI 2019&quot;) --- hv2</pre>
+
+<h2>VTEP commands, as built</h2>
+<p>What <code>tenant_commands()</code> ran on each hypervisor.</p>
+<section id="commands"><h3>hv1</h3>
+<pre id="commands-hv1">ip link add br1019 type bridge
+ip link set br1019 up
+ip link add vxlan1019 type vxlan id 1019 local 10.19.0.1 dstport 4789 dev hv1-eth0
+ip link set vxlan1019 master br1019
+ip link set vxlan1019 up
+ip link set hv1-eth1 master br1019
+ip link set hv1-eth1 up
+ip link set hv1-eth2 master br1019
+ip link set hv1-eth2 up
+bridge fdb append 00:00:00:00:00:00 dev vxlan1019 dst 10.19.0.2
+bridge fdb append 00:00:00:00:00:00 dev vxlan1019 dst 10.19.0.3</pre>
+<h3>hv2</h3>
+<pre id="commands-hv2">ip link add br1019 type bridge
+ip link set br1019 up
+ip link add vxlan1019 type vxlan id 1019 local 10.19.0.2 dstport 4789 dev hv2-eth0
+ip link set vxlan1019 master br1019
+ip link set vxlan1019 up
+ip link set hv2-eth1 master br1019
+ip link set hv2-eth1 up
+bridge fdb append 00:00:00:00:00:00 dev vxlan1019 dst 10.19.0.1
+bridge fdb append 00:00:00:00:00:00 dev vxlan1019 dst 10.19.0.3
+ip link add br2019 type bridge
+ip link set br2019 up
+ip link add vxlan2019 type vxlan id 2019 local 10.19.0.2 dstport 4789 dev hv2-eth0
+ip link set vxlan2019 master br2019
+ip link set vxlan2019 up
+ip link set hv2-eth2 master br2019
+ip link set hv2-eth2 up
+ip link set hv2-eth3 master br2019
+ip link set hv2-eth3 up
+bridge fdb append 00:00:00:00:00:00 dev vxlan2019 dst 10.19.0.3</pre>
+<h3>hv3</h3>
+<pre id="commands-hv3">ip link add br1019 type bridge
+ip link set br1019 up
+ip link add vxlan1019 type vxlan id 1019 local 10.19.0.3 dstport 4789 dev hv3-eth0
+ip link set vxlan1019 master br1019
+ip link set vxlan1019 up
+ip link set hv3-eth1 master br1019
+ip link set hv3-eth1 up
+bridge fdb append 00:00:00:00:00:00 dev vxlan1019 dst 10.19.0.1
+bridge fdb append 00:00:00:00:00:00 dev vxlan1019 dst 10.19.0.2
+ip link add br2019 type bridge
+ip link set br2019 up
+ip link add vxlan2019 type vxlan id 2019 local 10.19.0.3 dstport 4789 dev hv3-eth0
+ip link set vxlan2019 master br2019
+ip link set vxlan2019 up
+ip link set hv3-eth2 master br2019
+ip link set hv3-eth2 up
+bridge fdb append 00:00:00:00:00:00 dev vxlan2019 dst 10.19.0.2</pre></section>
+
+<h2>Evidence from the running overlay</h2>
+<section id="evidence"><h3>check_mtu() refusing the black-hole design</h3>
+<p class="file">evidence6/check.txt</p>
+<pre id="evidence-check">PROBLEM: tenant shop: MTU 1500 + VXLAN overhead 50 = 1550, exceeds underlay MTU 1500 by 50 bytes
+PROBLEM: tenant dev: MTU 1500 + VXLAN overhead 50 = 1550, exceeds underlay MTU 1500 by 50 bytes
+Fix the design and try again: nothing was built.</pre>
+<h3>Flood and learn: the VTEP table before, the flooded broadcast, the table after</h3>
+<p class="file">evidence6/flood.txt</p>
+<pre id="evidence-flood">== hv1: vxlan1019 before traffic
+8a:15:49:bb:00:72 vlan 1 master br1019 permanent
+8a:15:49:bb:00:72 master br1019 permanent
+00:00:00:00:00:00 dst 10.19.0.2 self permanent
+00:00:00:00:00:00 dst 10.19.0.3 self permanent
+PING 10.19.60.11 (10.19.60.11) 56(84) bytes of data.
+64 bytes from 10.19.60.11: icmp_seq=1 ttl=64 time=2.23 ms
+64 bytes from 10.19.60.11: icmp_seq=2 ttl=64 time=0.208 ms
+
+--- 10.19.60.11 ping statistics ---
+2 packets transmitted, 2 received, 0% packet loss, time 1002ms
+rtt min/avg/max/mdev = 0.208/1.221/2.234/1.013 ms
+== captured on hv3 underlay
+tcpdump: verbose output suppressed, use -v[v]... for full protocol decode
+listening on hv3-eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
+09:42:00.642127 IP 10.19.0.1.50032 &gt; 10.19.0.3.4789: VXLAN, flags [I] (0x08), vni 1019
+ARP, Request who-has 10.19.60.11 tell 10.19.60.10, length 28
+
+1 packet captured
+1 packet received by filter
+0 packets dropped by kernel
+== hv1: vxlan1019 after traffic
+02:00:03:fb:00:0b master br1019 
+8a:15:49:bb:00:72 vlan 1 master br1019 permanent
+8a:15:49:bb:00:72 master br1019 permanent
+00:00:00:00:00:00 dst 10.19.0.2 self permanent
+00:00:00:00:00:00 dst 10.19.0.3 self permanent
+02:00:03:fb:00:0b dst 10.19.0.2 self 
+== hv3: vxlan1019 after traffic
+02:00:03:fb:00:0a master br1019 
+76:be:bc:59:db:59 vlan 1 master br1019 permanent
+76:be:bc:59:db:59 master br1019 permanent
+00:00:00:00:00:00 dst 10.19.0.1 self permanent
+00:00:00:00:00:00 dst 10.19.0.2 self permanent
+02:00:03:fb:00:0a dst 10.19.0.1 self</pre>
+<h3>Two tenants, one address: who answers</h3>
+<p class="file">evidence6/isolation.txt</p>
+<pre id="evidence-isolation">PING 10.19.60.11 (10.19.60.11) 56(84) bytes of data.
+64 bytes from 10.19.60.11: icmp_seq=1 ttl=64 time=0.522 ms
+64 bytes from 10.19.60.11: icmp_seq=2 ttl=64 time=0.104 ms
+64 bytes from 10.19.60.11: icmp_seq=3 ttl=64 time=0.578 ms
+
+--- 10.19.60.11 ping statistics ---
+3 packets transmitted, 3 received, 0% packet loss, time 2074ms
+rtt min/avg/max/mdev = 0.104/0.401/0.578/0.211 ms
+10.19.60.11 dev shop1-eth0 lladdr 02:00:03:fb:00:0b REACHABLE
+== captured on dev2 during shop traffic
+tcpdump: verbose output suppressed, use -v[v]... for full protocol decode
+listening on dev2-eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
+
+0 packets captured
+0 packets received by filter
+0 packets dropped by kernel
+== dev tenant reaches its own overlapping address
+PING 10.19.60.11 (10.19.60.11) 56(84) bytes of data.
+64 bytes from 10.19.60.11: icmp_seq=1 ttl=64 time=2.64 ms
+64 bytes from 10.19.60.11: icmp_seq=2 ttl=64 time=0.095 ms
+
+--- 10.19.60.11 ping statistics ---
+2 packets transmitted, 2 received, 0% packet loss, time 1002ms
+rtt min/avg/max/mdev = 0.095/1.366/2.638/1.271 ms
+10.19.60.11 dev dev1-eth0 lladdr 02:00:07:e3:00:0b REACHABLE</pre>
+<h3>The black hole: tenant MTU 1500 on a 1500-byte underlay</h3>
+<p class="file">evidence6/blackhole.txt</p>
+<pre id="evidence-blackhole">== black hole: tenant MTU 1500, underlay MTU 1500
+PING 10.19.60.11 (10.19.60.11) 56(84) bytes of data.
+64 bytes from 10.19.60.11: icmp_seq=1 ttl=64 time=2.83 ms
+64 bytes from 10.19.60.11: icmp_seq=2 ttl=64 time=0.089 ms
+
+--- 10.19.60.11 ping statistics ---
+2 packets transmitted, 2 received, 0% packet loss, time 1002ms
+rtt min/avg/max/mdev = 0.089/1.459/2.829/1.370 ms
+PING 10.19.60.11 (10.19.60.11) 1472(1500) bytes of data.
+
+--- 10.19.60.11 ping statistics ---
+2 packets transmitted, 0 received, 100% packet loss, time 1027ms
+
+Connecting to host 10.19.60.11, port 5201
+[  5] local 10.19.60.10 port 40218 connected to 10.19.60.11 port 5201
+[ ID] Interval           Transfer     Bitrate         Retr  Cwnd
+[  5]   0.00-1.00   sec   107 KBytes   879 Kbits/sec    2   1.41 KBytes       
+[  5]   1.00-2.00   sec  0.00 Bytes  0.00 bits/sec    1   1.41 KBytes       
+[  5]   2.00-3.00   sec  0.00 Bytes  0.00 bits/sec    0   1.41 KBytes       
+[  5]   3.00-4.00   sec  0.00 Bytes  0.00 bits/sec    1   1.41 KBytes       
+[  5]   4.00-5.00   sec  0.00 Bytes  0.00 bits/sec    0   1.41 KBytes       
+- - - - - - - - - - - - - - - - - - - - - - - - -
+[ ID] Interval           Transfer     Bitrate         Retr
+[  5]   0.00-5.00   sec   107 KBytes   176 Kbits/sec    4             sender
+[  5]   0.00-5.05   sec  0.00 Bytes  0.00 bits/sec                  receiver
+
+iperf Done.
+== DF ping boundary tests: payload sizes in bytes
+PING 10.19.60.11 (10.19.60.11) 1422(1450) bytes of data.
+1430 bytes from 10.19.60.11: icmp_seq=1 ttl=64 time=0.290 ms
+1430 bytes from 10.19.60.11: icmp_seq=2 ttl=64 time=0.102 ms
+
+--- 10.19.60.11 ping statistics ---
+2 packets transmitted, 2 received, 0% packet loss, time 1014ms
+rtt min/avg/max/mdev = 0.102/0.196/0.290/0.094 ms
+PING 10.19.60.11 (10.19.60.11) 1423(1451) bytes of data.
+
+--- 10.19.60.11 ping statistics ---
+2 packets transmitted, 0 received, 100% packet loss, time 1012ms
+
+PING 10.19.60.11 (10.19.60.11) 1426(1454) bytes of data.
+
+--- 10.19.60.11 ping statistics ---
+2 packets transmitted, 0 received, 100% packet loss, time 1067ms
+
+PING 10.19.60.11 (10.19.60.11) 1427(1455) bytes of data.
+
+--- 10.19.60.11 ping statistics ---
+2 packets transmitted, 0 received, 100% packet loss, time 1033ms</pre>
+<h3>Two fixes, measured</h3>
+<p class="file">evidence6/fixes.txt</p>
+<pre id="evidence-fixes">== fix A: tenant MTU 1450, underlay MTU 1500
+PING 10.19.60.11 (10.19.60.11) 1422(1450) bytes of data.
+1430 bytes from 10.19.60.11: icmp_seq=1 ttl=64 time=2.80 ms
+1430 bytes from 10.19.60.11: icmp_seq=2 ttl=64 time=0.101 ms
+
+--- 10.19.60.11 ping statistics ---
+2 packets transmitted, 2 received, 0% packet loss, time 1002ms
+rtt min/avg/max/mdev = 0.101/1.450/2.799/1.349 ms
+PING 10.19.60.11 (10.19.60.11) 1423(1451) bytes of data.
+ping: local error: message too long, mtu=1450
+ping: local error: message too long, mtu=1450
+
+--- 10.19.60.11 ping statistics ---
+2 packets transmitted, 0 received, +2 errors, 100% packet loss, time 1017ms
+
+Connecting to host 10.19.60.11, port 5201
+[  5] local 10.19.60.10 port 46086 connected to 10.19.60.11 port 5201
+[ ID] Interval           Transfer     Bitrate         Retr  Cwnd
+[  5]   0.00-1.00   sec   831 MBytes  6.97 Gbits/sec   81    337 KBytes       
+[  5]   1.00-2.00   sec   770 MBytes  6.46 Gbits/sec   59    337 KBytes       
+[  5]   2.00-3.00   sec   824 MBytes  6.91 Gbits/sec   78    339 KBytes       
+[  5]   3.00-4.00   sec   875 MBytes  7.35 Gbits/sec   71    340 KBytes       
+[  5]   4.00-5.00   sec   836 MBytes  7.01 Gbits/sec   11    414 KBytes       
+- - - - - - - - - - - - - - - - - - - - - - - - -
+[ ID] Interval           Transfer     Bitrate         Retr
+[  5]   0.00-5.00   sec  4.04 GBytes  6.94 Gbits/sec  300             sender
+[  5]   0.00-5.05   sec  4.04 GBytes  6.88 Gbits/sec                  receiver
+
+iperf Done.
+== fix B: tenant MTU 1500, underlay MTU 9000
+PING 10.19.60.11 (10.19.60.11) 1472(1500) bytes of data.
+1480 bytes from 10.19.60.11: icmp_seq=1 ttl=64 time=0.841 ms
+1480 bytes from 10.19.60.11: icmp_seq=2 ttl=64 time=0.080 ms
+
+--- 10.19.60.11 ping statistics ---
+2 packets transmitted, 2 received, 0% packet loss, time 1001ms
+rtt min/avg/max/mdev = 0.080/0.460/0.841/0.380 ms
+PING 10.19.60.11 (10.19.60.11) 1473(1501) bytes of data.
+ping: local error: message too long, mtu=1500
+ping: local error: message too long, mtu=1500
+
+--- 10.19.60.11 ping statistics ---
+2 packets transmitted, 0 received, +2 errors, 100% packet loss, time 1072ms
+
+Connecting to host 10.19.60.11, port 5201
+[  5] local 10.19.60.10 port 55510 connected to 10.19.60.11 port 5201
+[ ID] Interval           Transfer     Bitrate         Retr  Cwnd
+[  5]   0.00-1.00   sec   819 MBytes  6.86 Gbits/sec  816    724 KBytes       
+[  5]   1.00-2.00   sec   774 MBytes  6.49 Gbits/sec  819    724 KBytes       
+[  5]   2.00-3.00   sec   819 MBytes  6.87 Gbits/sec  936    724 KBytes       
+[  5]   3.00-4.00   sec   789 MBytes  6.62 Gbits/sec  860    724 KBytes       
+[  5]   4.00-5.00   sec   781 MBytes  6.56 Gbits/sec  1106    508 KBytes       
+- - - - - - - - - - - - - - - - - - - - - - - - -
+[ ID] Interval           Transfer     Bitrate         Retr
+[  5]   0.00-5.00   sec  3.89 GBytes  6.68 Gbits/sec  4537             sender
+[  5]   0.00-15.05  sec  3.89 GBytes  2.22 Gbits/sec                  receiver
+
+iperf Done.</pre></section>
+
+<h2>What I learned</h2>
+<section id="answers"><section id="answer-design"><h3>Describe your design: hypervisors, tenants, VNIs and addresses. Which tenants overlap, and why did you place each VM where you did?</h3><p>My design has three hypervisors, hv1 to hv3, using 10.19.0.1 to 10.19.0.3 on the 10.19.0.0/24 underlay. The shop tenant uses VNI 1019 and the dev tenant uses VNI 2019. Both use 10.19.60.0/24, deliberately reusing addresses .10, .11 and .12.</p><p>Shop has four VMs: shop1 and shop4 on hv1, shop2 on hv2, and shop3 on hv3. Dev has dev1 and dev3 on hv2, and dev2 on hv3. This placement tests communication across all three hypervisors, between VMs on the same hypervisor, and on hypervisors hosting both tenants. All 18 directed within-tenant connectivity tests passed.</p></section>
+<section id="answer-isolation"><h3>Two of your VMs have the same IP address. Using your evidence, explain how a ping reaches the right one — and what would have to go wrong for one tenant to see another&#x27;s traffic.</h3><p>Shop2 and dev2 both use 10.19.60.11. A ping from shop1 resolved this address to shop2&#x27;s MAC, 02:00:03:fb:00:0b. A ping from dev1 resolved it to dev2&#x27;s different MAC, 02:00:07:e3:00:0b. Both pings succeeded. During the shop ping, a capture on dev2 recorded zero ARP or ICMP packets.</p><p>Each tenant has its own bridge and VXLAN device on each participating hypervisor. VNI 1019 carries shop traffic and VNI 2019 carries dev traffic, so the overlapping addresses remain in separate layer-2 networks. A wrong VM-to-bridge connection, an incorrect VNI, or an unintended connection between the tenant bridges could break this isolation.</p></section>
+<section id="answer-flood_learn"><h3>Using your evidence, explain what was flooded, to which hypervisors, and what each VTEP learned. With 50 hypervisors in one VNI, how many copies would one broadcast need — and how would EVPN change that?</h3><p>Before traffic, hv1&#x27;s VXLAN table contained the two permanent all-zero flood entries for 10.19.0.2 and 10.19.0.3, with no learned remote VM MACs. Shop1&#x27;s ARP request for 10.19.60.11 was replicated to hv2 and hv3. The capture on hv3 showed that request inside VXLAN VNI 1019, even though shop2 was on hv2.</p><p>After the exchange, hv1 had learned shop2&#x27;s MAC, 02:00:03:fb:00:0b, behind 10.19.0.2. Hv3 had learned shop1&#x27;s MAC, 02:00:03:fb:00:0a, behind 10.19.0.1 from the flooded request. Hv3 did not need to receive the unicast ping exchange to learn the sender&#x27;s location.</p><p>With 50 participating hypervisors, head-end replication requires 49 remote copies of one broadcast. EVPN distributes tenant MAC/IP-to-VTEP mappings through BGP instead of discovering remote locations through flooding. ARP suppression can answer requests locally and reduce broadcasts, although remaining broadcast, unknown-unicast and multicast traffic still needs suitable handling.</p></section>
+<section id="answer-mtu"><h3>Compare your two MTU fixes using your measurements. Which would you choose for a data centre, what does each cost, and who has to change what?</h3><p>VXLAN over IPv4 adds 50 bytes: inner Ethernet 14, VXLAN 8, UDP 8 and outer IPv4 20. My check_mtu() rejected both tenants in blackhole.yaml because 1500 + 50 exceeds the 1500-byte underlay by 50 bytes. When forced to build, small pings worked, but a 1472-byte ping payload failed and the TCP receiver received zero bytes. The measured DF ping boundary was 1422 bytes working and 1423 failing: 1422 + 28 bytes of inner IP/ICMP headers + 50 equals 1500.</p><p>Fix A lowers tenant MTUs to 1450 and keeps the underlay at 1500. A 1422-byte payload worked, while 1423 was rejected locally with &#x27;message too long, mtu=1450&#x27;. TCP delivered 4.04 GBytes at a receiver rate of 6.88 Gbit/s. This requires changing the tenant VM interfaces and their attachment ports, while the underlay can keep its standard MTU. The cost is 50 fewer bytes per maximum-size tenant IP packet.</p><p>Fix B keeps tenant MTUs at 1500 and raises the underlay to 9000. A 1472-byte payload worked and 1473 was rejected locally with mtu=1500. TCP delivered 3.89 GBytes, but the receiver reported 2.22 Gbit/s over an unexpectedly long 15.05-second interval. It also recorded 4537 sender retransmissions, compared with 300 for Fix A. Both fixes restored delivery, but these single virtual-environment runs do not establish a general performance ranking.</p><p>I chose Fix A for this design because it works with a standard 1500-byte underlay. Fix B preserves full 1500-byte tenant packets, but the operator must support and configure a sufficient MTU across every underlay link and device. In a fully controlled data centre with verified jumbo-frame support, Fix B would also be reasonable. These measurements run entirely inside Docker and Mininet, so the rates are not physical network benchmarks.</p></section>
+<section id="answer-p4"><h3>If your hypervisors&#x27; VTEPs were P4 switches running the lecture&#x27;s vtep.p4, what would have to fill the vtep_encap table, and how? What would replace flood-and-learn?</h3><p>A control-plane program would have to fill vtep_encap at run time. In the lecture&#x27;s vtep.p4, the exact-match key is the ingress port and destination MAC address. The controller must use the ingress port&#x27;s tenant membership and the destination VM&#x27;s location to install the correct VNI, local and remote VTEP IP addresses, outer MAC addresses and output port.</p><p>For my fixed design, a controller could derive these entries from overlay.yaml and install them through the switch&#x27;s supported runtime interface, such as P4Runtime. It would also need the corresponding vtep_decap entries for local delivery. In a changing network, an EVPN control plane could advertise tenant MAC/IP locations and feed updates to the component programming the P4 tables. Explicit control-plane entries would replace data-plane flood-and-learn; declaring a P4 table alone does not populate it, and the lecture&#x27;s vtep_encap defaults to dropping unmatched traffic.</p></section></section>
+
+<script type="application/json" id="overlay-data">{
+  "design": {
+    "student_id_last4": "5019",
+    "underlay": {
+      "network": "10.19.0.0/24",
+      "mtu": 1500
+    },
+    "hypervisors": [
+      "hv1",
+      "hv2",
+      "hv3"
+    ],
+    "tenants": [
+      {
+        "name": "shop",
+        "vni": 1019,
+        "network": "10.19.60.0/24",
+        "mtu": 1450,
+        "vms": [
+          [
+            "shop1",
+            "hv1"
+          ],
+          [
+            "shop2",
+            "hv2"
+          ],
+          [
+            "shop3",
+            "hv3"
+          ],
+          [
+            "shop4",
+            "hv1"
+          ]
+        ]
+      },
+      {
+        "name": "dev",
+        "vni": 2019,
+        "network": "10.19.60.0/24",
+        "mtu": 1450,
+        "vms": [
+          [
+            "dev1",
+            "hv2"
+          ],
+          [
+            "dev2",
+            "hv3"
+          ],
+          [
+            "dev3",
+            "hv2"
+          ]
+        ]
+      }
+    ]
+  },
+  "commands": {
+    "hv1": [
+      "ip link add br1019 type bridge",
+      "ip link set br1019 up",
+      "ip link add vxlan1019 type vxlan id 1019 local 10.19.0.1 dstport 4789 dev hv1-eth0",
+      "ip link set vxlan1019 master br1019",
+      "ip link set vxlan1019 up",
+      "ip link set hv1-eth1 master br1019",
+      "ip link set hv1-eth1 up",
+      "ip link set hv1-eth2 master br1019",
+      "ip link set hv1-eth2 up",
+      "bridge fdb append 00:00:00:00:00:00 dev vxlan1019 dst 10.19.0.2",
+      "bridge fdb append 00:00:00:00:00:00 dev vxlan1019 dst 10.19.0.3"
+    ],
+    "hv2": [
+      "ip link add br1019 type bridge",
+      "ip link set br1019 up",
+      "ip link add vxlan1019 type vxlan id 1019 local 10.19.0.2 dstport 4789 dev hv2-eth0",
+      "ip link set vxlan1019 master br1019",
+      "ip link set vxlan1019 up",
+      "ip link set hv2-eth1 master br1019",
+      "ip link set hv2-eth1 up",
+      "bridge fdb append 00:00:00:00:00:00 dev vxlan1019 dst 10.19.0.1",
+      "bridge fdb append 00:00:00:00:00:00 dev vxlan1019 dst 10.19.0.3",
+      "ip link add br2019 type bridge",
+      "ip link set br2019 up",
+      "ip link add vxlan2019 type vxlan id 2019 local 10.19.0.2 dstport 4789 dev hv2-eth0",
+      "ip link set vxlan2019 master br2019",
+      "ip link set vxlan2019 up",
+      "ip link set hv2-eth2 master br2019",
+      "ip link set hv2-eth2 up",
+      "ip link set hv2-eth3 master br2019",
+      "ip link set hv2-eth3 up",
+      "bridge fdb append 00:00:00:00:00:00 dev vxlan2019 dst 10.19.0.3"
+    ],
+    "hv3": [
+      "ip link add br1019 type bridge",
+      "ip link set br1019 up",
+      "ip link add vxlan1019 type vxlan id 1019 local 10.19.0.3 dstport 4789 dev hv3-eth0",
+      "ip link set vxlan1019 master br1019",
+      "ip link set vxlan1019 up",
+      "ip link set hv3-eth1 master br1019",
+      "ip link set hv3-eth1 up",
+      "bridge fdb append 00:00:00:00:00:00 dev vxlan1019 dst 10.19.0.1",
+      "bridge fdb append 00:00:00:00:00:00 dev vxlan1019 dst 10.19.0.2",
+      "ip link add br2019 type bridge",
+      "ip link set br2019 up",
+      "ip link add vxlan2019 type vxlan id 2019 local 10.19.0.3 dstport 4789 dev hv3-eth0",
+      "ip link set vxlan2019 master br2019",
+      "ip link set vxlan2019 up",
+      "ip link set hv3-eth2 master br2019",
+      "ip link set hv3-eth2 up",
+      "bridge fdb append 00:00:00:00:00:00 dev vxlan2019 dst 10.19.0.2"
+    ]
+  }
+}</script>
+<script type="module">
+  import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
+  mermaid.initialize({ startOnLoad: true });
+</script>
+</body>
+</html>
