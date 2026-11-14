@@ -116,7 +116,7 @@ PAGE = """<!doctype html>
 </style>
 </head>
 <body>
-<p class="meta"><a href="../">← Week 2: my network, built from data</a> · <a href="../week3/">Week 3: routed, from data</a></p>
+<nav class="meta" aria-label="Lab weeks"><a href="../">Week 2: My network</a> · <a href="../week3/">Week 3: My routed network</a> · <a href="./" aria-current="page">Week 6: My data centre overlay</a></nav>
 <h1>My data centre overlay, from data</h1>
 <p id="summary">{n_hv} hypervisors and {n_tenants} tenants ({n_vms} VMs) on <code>{v4_block}</code>, joined by VXLAN.
 Every tenant's MTU was checked against the underlay before anything was built.</p>

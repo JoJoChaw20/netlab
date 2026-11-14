@@ -133,7 +133,7 @@ PAGE = """<!doctype html>
 </style>
 </head>
 <body>
-<nav class="meta" aria-label="Lab weeks"><a href="../">Week 2: My network</a> · <a href="./" aria-current="page">Week 3: My routed network</a></nav>
+<nav class="meta" aria-label="Lab weeks"><a href="../">Week 2: My network</a> · <a href="./" aria-current="page">Week 3: My routed network</a> · <a href="../week6/">Week 6: My data centre overlay</a></nav>
 <h1>My routed network</h1>
 <p id="summary">{n_routers} routers, {n_lans} LANs and {n_links} router links, with {n_routes} static routes, on <code>{v4_block}</code>.
 The static model passed longest-prefix-match path checks for every directed host pair before building.

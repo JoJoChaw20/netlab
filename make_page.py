@@ -122,7 +122,7 @@ PAGE = """<!doctype html>
 </style>
 </head>
 <body>
-<nav class="meta" aria-label="Lab weeks"><a href="./" aria-current="page">Week 2: My network</a> · <a href="week3/">Week 3: My routed network</a></nav>
+<nav class="meta" aria-label="Lab weeks"><a href="./" aria-current="page">Week 2: My network</a> · <a href="week3/">Week 3: My routed network</a> · <a href="week6/">Week 6: My data centre overlay</a></nav>
 <h1>My network</h1>
 <p id="summary">{n_switches} switches, {n_hosts} hosts and {n_links} links, on IPv4 <code>{v4_block}</code> and IPv6 <code>{v6_block}</code>.
 The same file builds this network in Mininet and generates this page.</p>
