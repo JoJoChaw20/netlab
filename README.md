@@ -1,9 +1,11 @@
-# WIC2005 Weeks 1–3
+# WIC2005 Weeks 1–3 and 6
 
 Published pages: [Week 2](https://jojochaw20.github.io/netlab/) ·
-[Week 3](https://jojochaw20.github.io/netlab/week3/).
+[Week 3](https://jojochaw20.github.io/netlab/week3/) ·
+[Week 6](https://JoJoChaw20.github.io/netlab/week6/).
 The Weeks 1–2 setup below is preserved; see [Week 3](#week-3-routed-network)
-for the routed network, validation and reproduction steps.
+for the routed network, validation and reproduction steps, and
+[Week 6](#week-6-vxlan-overlay) for the VXLAN overlay and MTU experiments.
 
 This lab builds a dual-stack Mininet network inside a custom Docker image,
 `netlab:1.0`. Three Linux bridges form the chain `s1 — s2 — s3`:
@@ -486,6 +488,164 @@ do not force-push or rewrite existing history. Pages uses **main /docs**.
 After deployment, verify both page URLs and compare the published HTML with
 the committed output, including the rendered Mermaid diagram. The Week 3
 Spectrum submission URL is **https://jojochaw20.github.io/netlab/week3/**.
+
+## Week 6: VXLAN overlay
+
+`overlay.yaml` describes three hypervisors, `hv1` to `hv3`, joined through
+underlay switch `s1`. They use `10.19.0.1` to `10.19.0.3` on
+`10.19.0.0/24`, within suffix **5019**'s allocation block `10.19.0.0/16`.
+Seven VMs belong to two tenants with deliberately overlapping addresses:
+
+| Tenant | VNI | Network | VM / address / hypervisor |
+| --- | --- | --- | --- |
+| shop | 1019 | 10.19.60.0/24 | shop1 / .10 / hv1; shop2 / .11 / hv2; shop3 / .12 / hv3; shop4 / .13 / hv1 |
+| dev | 2019 | 10.19.60.0/24 | dev1 / .10 / hv2; dev2 / .11 / hv3; dev3 / .12 / hv2 |
+
+Shop spans all three hypervisors; hv2 and hv3 host both tenants. The placement
+exercises both local VM forwarding and remote VXLAN forwarding. Each tenant
+has its own bridge and VXLAN endpoint (VTEP) on each participating hypervisor.
+`tenant_commands()` generates the bridges, VXLAN devices with UDP port 4789,
+VM port attachments and all-zero forwarding database (FDB) flood entries for
+the other hypervisors hosting that tenant. It derives the commands from the
+model rather than maintaining a separate command list.
+
+The chosen design uses **tenant MTU 1450 and underlay MTU 1500**. VXLAN over
+IPv4 adds 50 bytes: inner Ethernet 14, VXLAN 8, UDP 8 and outer IPv4 20.
+`check_mtu()` rejects any tenant for which `tenant MTU + 50 > underlay MTU`.
+Both the builder and page generator validate the design before proceeding.
+
+| File | Purpose |
+| --- | --- |
+| `overlay.yaml` | Working three-hypervisor, seven-VM design with separate shop/dev VNIs and MTUs 1450/1500. |
+| `build_overlay.py` | Validates the model and MTU plan, builds the IPv4-only Mininet overlay and runs the generated VTEP commands. |
+| `blackhole.yaml` | Deliberately unsafe tenant/underlay MTUs of 1500/1500; rejected unless the MTU check is bypassed with `--force`. |
+| `mtu_a.yaml`, `mtu_b.yaml` | Fix A uses tenant/underlay MTUs 1450/1500; Fix B uses 1500/9000. |
+| `make_page6.py` | Generates the design tables, diagram, VTEP commands, saved evidence and answers from the model. |
+| `page6.yaml` | Repository URL and five answers about design, isolation, flood-and-learn, MTUs and P4 control-plane programming. |
+| `evidence6/` | Original connectivity, isolation, flood-and-learn, validation, black-hole and MTU-fix output. |
+| `docs/week6/index.html` | Generated Week 6 page with navigation to Weeks 2 and 3. |
+
+### Reproduce Week 6 in Docker
+
+Use the same `netlab:1.0` image and privileged Docker setup described above.
+From **PowerShell**, check for an existing Week 6 container:
+
+```powershell
+Set-Location C:\WIC2005_Labs\netlab
+docker ps -a --filter name=netlab-week6
+docker image ls netlab
+```
+
+If `netlab-week6` is running, reuse it with
+`docker exec -it -w /lab netlab-week6 bash`. If stopped, start it first with
+`docker start netlab-week6`. Only if it does not exist, create it:
+
+```powershell
+docker build -t netlab:1.0 .
+docker run -it --name netlab-week6 --privileged --mount "type=bind,source=$($PWD.Path),target=/lab" -w /lab netlab:1.0 bash
+```
+
+Inside **Bash**, validate the three safe models without building a network,
+then confirm that the unsafe model is refused:
+
+```bash
+cd /lab
+python3 -c "from build_overlay import load,check_spec,check_mtu; paths=('overlay.yaml','mtu_a.yaml','mtu_b.yaml'); results={p: check_spec(load(p)) or check_mtu(load(p)) for p in paths}; print(results); assert not any(results.values())"
+python3 build_overlay.py blackhole.yaml
+echo $?
+```
+
+The safe models each return `[]`. The black-hole fixture exits with status 1,
+reporting that each tenant needs 1550 bytes, exceeding the underlay by 50,
+and `nothing was built`. If no Mininet network is active, build the chosen
+design in Bash:
+
+```bash
+python3 build_overlay.py overlay.yaml
+```
+
+At the **Mininet CLI**, test each tenant separately because their IP addresses
+overlap. An unqualified `pingall` also includes hypervisors and mixes tenants:
+
+```text
+py net.ping([net.get(h) for h in ('shop1', 'shop2', 'shop3', 'shop4')])
+py net.ping([net.get(h) for h in ('dev1', 'dev2', 'dev3')])
+shop1 ip neigh
+hv1 bridge fdb show dev vxlan1019
+shop1 ping -M do -s 1422 -c 2 10.19.60.11
+shop1 ping -M do -s 1423 -c 2 10.19.60.11
+exit
+```
+
+The first DF ping fits; the second should report a local `mtu=1450` error.
+`exit` stops the network. Run only one Mininet network in a container at a
+time, and do not run `mn -c` alongside an active session.
+
+### Saved Week 6 evidence and MTU fixes
+
+The completed experiments are saved under `evidence6/`. Preserve these files;
+generating the page does not require repeating the black-hole experiment.
+
+| Evidence | Recorded result |
+| --- | --- |
+| `check.txt` | Both tenants in `blackhole.yaml` are rejected by `check_mtu()` before anything is built. |
+| `connectivity.txt` | All 18 directed within-tenant tests succeed: 12 shop pairs and six dev pairs, each with one reply and 0% loss. |
+| `isolation.txt` | Shop1 and dev1 resolve `10.19.60.11` to their own tenant's distinct MAC; dev2 captures zero ARP/ICMP packets during the shop ping. |
+| `flood.txt` | hv1 starts with flood entries to hv2/hv3; hv3 captures shop1's ARP request in VNI 1019. Afterwards hv1 learns shop2 behind `10.19.0.2`, and hv3 learns shop1 behind `10.19.0.1`. |
+| `blackhole.txt` | With MTUs 1500/1500, small pings succeed, a 1472-byte payload fails and the TCP receiver gets zero bytes. DF payload 1422 succeeds while 1423 fails. |
+| `fixes.txt` | Both MTU fixes restore delivery; Fix A passes payload 1422 and rejects 1423 locally, while Fix B passes 1472 and rejects 1473 locally. |
+
+The isolation observation demonstrates separate layer-2 networks despite the
+shared subnet: shop2's MAC is `02:00:03:fb:00:0b`, while dev2's is
+`02:00:07:e3:00:0b`. The flood capture shows a broadcast reaching hv3 even
+though its target, shop2, is on hv2. Learning the sender from that broadcast
+lets hv3 locate shop1 without receiving the subsequent unicast ping exchange.
+
+The black hole was reproduced with
+`python3 build_overlay.py blackhole.yaml --force`, deliberately bypassing the
+MTU check. The 1422-byte DF payload fits
+because `1422 + 28` bytes of inner IPv4/ICMP headers `+ 50 = 1500`.
+A small successful ping therefore did not establish that full-size traffic
+could cross the overlay.
+
+Fix A (`mtu_a.yaml`) lowers the VM and attachment-port MTUs to 1450 while
+keeping the underlay at 1500. Fix B (`mtu_b.yaml`) keeps tenant MTUs at 1500
+and raises the underlay to 9000, requiring sufficient MTU across every
+underlay link and device. To inspect either in a separate future run, start
+`python3 build_overlay.py mtu_a.yaml` or `python3 build_overlay.py mtu_b.yaml`
+in Bash after exiting the previous network. Save any new evidence in a new
+directory rather than replacing `evidence6/`.
+
+Fix A's TCP receiver recorded 4.04 GBytes at 6.88 Gbit/s. Fix B's receiver
+recorded 3.89 GBytes at 2.22 Gbit/s over an unexpectedly long 15.05-second
+interval; sender retransmissions were 300 and 4537 respectively. These single
+Docker/Mininet runs demonstrate restored delivery, not a general performance
+ranking or physical network benchmark. `overlay.yaml` adopts Fix A because it
+works with a standard 1500-byte underlay, at the cost of 50 fewer bytes per
+maximum-size tenant IP packet.
+
+### Generate and inspect the Week 6 page
+
+From **PowerShell**, while `netlab-week6` is running:
+
+```powershell
+docker exec -w /lab netlab-week6 python3 make_page6.py overlay.yaml
+Start-Process .\docs\week6\index.html
+Select-String -Path docs\week6\index.html -Pattern 'TODO|Not answered yet|Missing:|YOUR_USERNAME|YOUR_REPO'
+git diff --check
+git diff -- docs/week6/index.html
+```
+
+Generation should emit `Wrote docs/week6/index.html` without warnings. Check
+three hypervisor rows, seven VM rows, both VNIs, the ten diagram links,
+commands for all three hypervisors, five evidence blocks, five answers and
+the repository link. `connectivity.txt` remains separate saved evidence; the
+page reports the 18 successful tests in its design answer but does not embed
+that transcript. The generator reads saved output without starting Mininet.
+Regenerate after changing the model, answers or evidence; Pages serves the
+committed HTML from **main /docs** and does not run the generator.
+
+The published page is [Week 6](https://JoJoChaw20.github.io/netlab/week6/).
 
 ## Credits and modifications
 
