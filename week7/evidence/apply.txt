@@ -1,0 +1,188 @@
+﻿Logged in as netops
+Plan: 11 change(s)
+  PUT /api/v1/vlans/10 {'name': 'admin'}
+  PUT /api/v1/vlans/20 {'name': 'students'}
+  PUT /api/v1/vlans/30 {'name': 'guest-wifi'}
+  PUT /api/v1/vlans/40 {'name': 'servers'}
+  PUT /api/v1/vlans/50 {'name': 'monitoring'}
+  PUT /api/v1/vlans/60 {'name': 'printers'}
+  DELETE /api/v1/vlans/99
+  POST /api/v1/acl/entries {'action': 'deny', 'src': '10.19.30.0/24', 'dst': '10.19.40.0/24', 'protocol': 'tcp', 'port': 22, 'description': 'guests-no-ssh'}
+  POST /api/v1/acl/entries {'action': 'permit', 'src': '10.19.20.0/24', 'dst': '10.19.40.10/32', 'protocol': 'tcp', 'port': 443, 'description': 'students-to-portal'}
+  POST /api/v1/acl/entries {'action': 'permit', 'src': '10.19.10.0/24', 'dst': '10.19.40.53/32', 'protocol': 'udp', 'port': 53, 'description': 'admin-to-dns'}
+  POST /api/v1/acl/entries {'action': 'deny', 'src': '10.19.30.0/24', 'dst': '10.19.50.0/24', 'protocol': 'any', 'port': None, 'description': 'guests-no-monitoring'}
+HTTP 429, retrying PUT /api/v1/vlans/40
+Response lost, retrying PUT /api/v1/vlans/50
+Response lost, retrying PUT /api/v1/vlans/50
+HTTP 503, retrying PUT /api/v1/vlans/60
+HTTP 503, retrying DELETE /api/v1/vlans/99
+Response lost, retrying DELETE /api/v1/vlans/99
+HTTP 503, retrying POST /api/v1/acl/entries
+Response lost, retrying POST /api/v1/acl/entries
+HTTP 503, retrying POST /api/v1/acl/entries
+HTTP 503, retrying GET /api/v1/vlans
+Read-back matches intent.
+{
+    "writes":  11,
+    "items":  [
+                  {
+                      "seq":  1,
+                      "time":  "09:28:19",
+                      "method":  "PUT",
+                      "path":  "/api/v1/vlans/10",
+                      "status":  200,
+                      "change":  "set VLAN 10 admin"
+                  },
+                  {
+                      "seq":  2,
+                      "time":  "09:28:19",
+                      "method":  "PUT",
+                      "path":  "/api/v1/vlans/20",
+                      "status":  200,
+                      "change":  "set VLAN 20 students"
+                  },
+                  {
+                      "seq":  3,
+                      "time":  "09:28:19",
+                      "method":  "PUT",
+                      "path":  "/api/v1/vlans/30",
+                      "status":  201,
+                      "change":  "created VLAN 30 guest-wifi"
+                  },
+                  {
+                      "seq":  4,
+                      "time":  "09:28:20",
+                      "method":  "PUT",
+                      "path":  "/api/v1/vlans/40",
+                      "status":  201,
+                      "change":  "created VLAN 40 servers"
+                  },
+                  {
+                      "seq":  5,
+                      "time":  "09:28:20",
+                      "method":  "PUT",
+                      "path":  "/api/v1/vlans/50",
+                      "status":  201,
+                      "change":  "created VLAN 50 monitoring"
+                  },
+                  {
+                      "seq":  6,
+                      "time":  "09:28:25",
+                      "method":  "PUT",
+                      "path":  "/api/v1/vlans/60",
+                      "status":  201,
+                      "change":  "created VLAN 60 printers"
+                  },
+                  {
+                      "seq":  7,
+                      "time":  "09:28:26",
+                      "method":  "DELETE",
+                      "path":  "/api/v1/vlans/99",
+                      "status":  204,
+                      "change":  "deleted VLAN 99"
+                  },
+                  {
+                      "seq":  8,
+                      "time":  "09:28:28",
+                      "method":  "POST",
+                      "path":  "/api/v1/acl/entries",
+                      "status":  201,
+                      "change":  "added ACL entry 1: deny 10.19.30.0/24 → 10.19.40.0/24 tcp/22"
+                  },
+                  {
+                      "seq":  9,
+                      "time":  "09:28:29",
+                      "method":  "POST",
+                      "path":  "/api/v1/acl/entries",
+                      "status":  201,
+                      "change":  "added ACL entry 2: permit 10.19.20.0/24 → 10.19.40.10/32 tcp/443"
+                  },
+                  {
+                      "seq":  10,
+                      "time":  "09:28:29",
+                      "method":  "POST",
+                      "path":  "/api/v1/acl/entries",
+                      "status":  201,
+                      "change":  "added ACL entry 3: permit 10.19.10.0/24 → 10.19.40.53/32 udp/53"
+                  },
+                  {
+                      "seq":  11,
+                      "time":  "09:28:29",
+                      "method":  "POST",
+                      "path":  "/api/v1/acl/entries",
+                      "status":  201,
+                      "change":  "added ACL entry 4: deny 10.19.30.0/24 → 10.19.50.0/24 any"
+                  }
+              ]
+}
+Final VLANs and ACL entries
+{
+    "vlans":  [
+                  {
+                      "id":  1,
+                      "name":  "default"
+                  },
+                  {
+                      "id":  10,
+                      "name":  "admin"
+                  },
+                  {
+                      "id":  20,
+                      "name":  "students"
+                  },
+                  {
+                      "id":  30,
+                      "name":  "guest-wifi"
+                  },
+                  {
+                      "id":  40,
+                      "name":  "servers"
+                  },
+                  {
+                      "id":  50,
+                      "name":  "monitoring"
+                  },
+                  {
+                      "id":  60,
+                      "name":  "printers"
+                  }
+              ],
+    "acl":  [
+                {
+                    "id":  1,
+                    "action":  "deny",
+                    "src":  "10.19.30.0/24",
+                    "dst":  "10.19.40.0/24",
+                    "protocol":  "tcp",
+                    "port":  22,
+                    "description":  "guests-no-ssh"
+                },
+                {
+                    "id":  2,
+                    "action":  "permit",
+                    "src":  "10.19.20.0/24",
+                    "dst":  "10.19.40.10/32",
+                    "protocol":  "tcp",
+                    "port":  443,
+                    "description":  "students-to-portal"
+                },
+                {
+                    "id":  3,
+                    "action":  "permit",
+                    "src":  "10.19.10.0/24",
+                    "dst":  "10.19.40.53/32",
+                    "protocol":  "udp",
+                    "port":  53,
+                    "description":  "admin-to-dns"
+                },
+                {
+                    "id":  4,
+                    "action":  "deny",
+                    "src":  "10.19.30.0/24",
+                    "dst":  "10.19.50.0/24",
+                    "protocol":  "any",
+                    "port":  null,
+                    "description":  "guests-no-monitoring"
+                }
+            ]
+}

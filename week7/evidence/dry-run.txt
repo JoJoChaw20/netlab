@@ -1,0 +1,19 @@
+﻿Logged in as netops
+Plan: 11 change(s)
+  PUT /api/v1/vlans/10 {'name': 'admin'}
+  PUT /api/v1/vlans/20 {'name': 'students'}
+  PUT /api/v1/vlans/30 {'name': 'guest-wifi'}
+  PUT /api/v1/vlans/40 {'name': 'servers'}
+  PUT /api/v1/vlans/50 {'name': 'monitoring'}
+  PUT /api/v1/vlans/60 {'name': 'printers'}
+  DELETE /api/v1/vlans/99
+  POST /api/v1/acl/entries {'action': 'deny', 'src': '10.19.30.0/24', 'dst': '10.19.40.0/24', 'protocol': 'tcp', 'port': 22, 'description': 'guests-no-ssh'}
+  POST /api/v1/acl/entries {'action': 'permit', 'src': '10.19.20.0/24', 'dst': '10.19.40.10/32', 'protocol': 'tcp', 'port': 443, 'description': 'students-to-portal'}
+  POST /api/v1/acl/entries {'action': 'permit', 'src': '10.19.10.0/24', 'dst': '10.19.40.53/32', 'protocol': 'udp', 'port': 53, 'description': 'admin-to-dns'}
+  POST /api/v1/acl/entries {'action': 'deny', 'src': '10.19.30.0/24', 'dst': '10.19.50.0/24', 'protocol': 'any', 'port': None, 'description': 'guests-no-monitoring'}
+{
+    "writes":  0,
+    "items":  [
+
+              ]
+}
