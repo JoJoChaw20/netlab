@@ -1,0 +1,112 @@
+module wic2005-intent {
+  yang-version 1.1;
+  namespace "urn:wic2005:netlab:intent";
+  prefix wi;
+
+  import ietf-inet-types {
+    prefix inet;
+  }
+
+  description
+    "Desired VLANs and IPv4 ACL entries for the Week 7 lab API.";
+  revision 2026-12-01 {
+    description
+      "Initial revision for the 10.19.0.0/16 lab.";
+  }
+
+  typedef lab-prefix {
+    type inet:ipv4-prefix {
+      pattern '10\.19\.[0-9]+\.[0-9]+/(1[6-9]|2[0-9]|3[0-2])' {
+        error-message "Use an IPv4 prefix contained in 10.19.0.0/16.";
+        error-app-tag "outside-lab-block";
+      }
+    }
+    description
+      "An IPv4 prefix within this student's address block.";
+  }
+
+  container intent {
+    must "count(acl[action = 'permit']) > 0" {
+      error-message "At least one ACL entry must permit traffic.";
+      error-app-tag "missing-permit";
+    }
+    must "count(acl[action = 'deny']) > 0" {
+      error-message "At least one ACL entry must deny traffic.";
+      error-app-tag "missing-deny";
+    }
+    must "count(acl[port]) > 0" {
+      error-message "At least one ACL entry must specify a port.";
+      error-app-tag "missing-port";
+    }
+
+    leaf student_id_last4 {
+      type string {
+        pattern '[0-9]{4}';
+      }
+      mandatory true;
+    }
+
+    list vlans {
+      key "id";
+      min-elements 6;
+
+      leaf id {
+        type uint16 {
+          range "2..4094" {
+            error-message "VLAN ID must be from 2 to 4094.";
+            error-app-tag "vlan-id-range";
+          }
+        }
+      }
+      leaf name {
+        type string {
+          length "1..32";
+          pattern '[A-Za-z0-9_-]+';
+        }
+        mandatory true;
+      }
+    }
+
+    list acl {
+      key "description";
+      min-elements 4;
+      ordered-by user;
+
+      leaf description {
+        type string {
+          length "1..max";
+        }
+      }
+      leaf action {
+        type enumeration {
+          enum permit;
+          enum deny;
+        }
+        mandatory true;
+      }
+      leaf src {
+        type lab-prefix;
+        mandatory true;
+      }
+      leaf dst {
+        type lab-prefix;
+        mandatory true;
+      }
+      leaf protocol {
+        type enumeration {
+          enum tcp;
+          enum udp;
+          enum icmp;
+          enum any;
+        }
+        default "any";
+      }
+      leaf port {
+        when "../protocol = 'tcp' or ../protocol = 'udp'";
+        type inet:port-number {
+          range "1..65535";
+        }
+      }
+    }
+  }
+}
