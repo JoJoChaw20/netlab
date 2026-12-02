@@ -44,8 +44,12 @@ class Client:
 
     def request(self, method, path, body=None):
         # Each logical ACL creation keeps its key across retries and re-login.
-        headers = {"Idempotency-Key": uuid.uuid4().hex} if method == "POST" else {}
-        for attempt in range(8):
+        headers = {"Connection": "close"}
+        if method == "POST":
+            headers["Idempotency-Key"] = uuid.uuid4().hex
+        failures = 0
+        refreshes = 0
+        while True:
             if self.token is None:
                 self.login()
             headers["Authorization"] = f"Bearer {self.token}"
@@ -54,25 +58,28 @@ class Client:
                     method, self.url + path, headers=headers, json=body, timeout=5
                 )
             except (requests.ConnectionError, requests.Timeout):
-                if attempt == 7:
+                if failures == 7:
                     raise
-                delay = min(2**attempt, 8) + random.random() / 4
+                delay = min(2**failures, 8) + random.random() / 4
                 print(f"Response lost, retrying {method} {path}", flush=True)
             else:
                 if response.status_code == 401:
+                    if refreshes == 8:
+                        raise ValueError(f"Authentication retries exhausted for {method} {path}")
+                    refreshes += 1
                     self.token = None
                     continue
                 if response.status_code == 404 and method == "DELETE":
                     return None
-                if response.status_code not in (429, 503) or attempt == 7:
+                if response.status_code not in (429, 503) or failures == 7:
                     self.check_response(response)
                     return response.json() if response.content else None
                 delay = int(response.headers.get("Retry-After", "1"))
                 if response.status_code == 503:
-                    delay = max(delay, min(2**attempt, 8)) + random.random() / 4
+                    delay = max(delay, min(2**failures, 8)) + random.random() / 4
                 print(f"HTTP {response.status_code}, retrying {method} {path}", flush=True)
+            failures += 1
             time.sleep(delay)
-        raise ValueError(f"Authentication retries exhausted for {method} {path}")
 
 
 def load_intent(path):
@@ -150,7 +157,8 @@ def sync(intent, dry_run):
     changes = plan(client, intent)
     print(f"Plan: {len(changes)} change(s)")
     for method, path, body in changes:
-        print(f"  {method} {path}", body if body is not None else "")
+        payload = f" {body}" if body is not None else ""
+        print(f"  {method} {path}{payload}")
     if not dry_run:
         for method, path, body in changes:
             client.request(method, path, body)
