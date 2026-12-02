@@ -29,5 +29,6 @@ ok    bad-vlan-name-long.yaml             Unsatisfied length - string "xxxxxxxxx
 ok    bad-vlan-name-missing.yaml          Mandatory node "name" instance does not exist. (/wic2005-intent:intent/vlans[id='10'])
 ok    bad-vlan-name-symbol.yaml           Unsatisfied pattern - "Staff!" does not conform to "[A-Za-z0-9_-]+". (/wic2005-intent:intent/vlans[id='10']/name) (line 8)
 ok    good-boundaries.yaml
+ok    good-with-note.yaml
 ok    good.yaml
 All tests behaved as expected.

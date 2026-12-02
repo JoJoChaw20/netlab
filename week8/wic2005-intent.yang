@@ -9,6 +9,11 @@ module wic2005-intent {
 
   description
     "Desired VLANs and IPv4 ACL entries for the Week 7 lab API.";
+  revision 2026-12-02 {
+    description
+      "Add an optional note to document the intent.";
+  }
+
   revision 2026-12-01 {
     description
       "Initial revision for the 10.19.0.0/16 lab.";
@@ -44,6 +49,12 @@ module wic2005-intent {
         pattern '[0-9]{4}';
       }
       mandatory true;
+    }
+
+    leaf note {
+      type string;
+      description
+        "An optional note for whoever maintains the intent.";
     }
 
     list vlans {
