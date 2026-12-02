@@ -1,0 +1,17 @@
+# Desired network for student suffix 5019, using 10.19.0.0/16.
+# VLAN 1 is reserved by the API.
+student_id_last4: "5019"
+
+vlans:
+  - {id: 10, name: ""}
+  - {id: 20, name: students}
+  - {id: 30, name: guest-wifi}
+  - {id: 40, name: servers}
+  - {id: 50, name: monitoring}
+  - {id: 60, name: printers}
+
+acl:
+  - {description: guests-no-ssh, action: deny, src: 10.19.30.0/24, dst: 10.19.40.0/24, protocol: tcp, port: 22}
+  - {description: students-to-portal, action: permit, src: 10.19.20.0/24, dst: 10.19.40.10/32, protocol: tcp, port: 443}
+  - {description: admin-to-dns, action: permit, src: 10.19.10.0/24, dst: 10.19.40.53/32, protocol: udp, port: 53}
+  - {description: guests-no-monitoring, action: deny, src: 10.19.30.0/24, dst: 10.19.50.0/24}

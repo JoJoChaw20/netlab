@@ -1,0 +1,15 @@
+﻿$ pyang --strict wic2005-intent.yang
+Exit code: 0
+$ pyang -P /usr/local/share/yang/modules/ietf --check-update-from old/wic2005-intent.yang wic2005-intent.yang
+Exit code: 0
+COMPATIBLE: revision 2 adds an optional leaf.
+$ yanglint -t config old/wic2005-intent.yang /tmp/tmpayr2_5br/intent.json
+Exit code: 0
+The unchanged intent passes both revisions.
+$ yanglint -t config wic2005-intent.yang /tmp/tmpayr2_5br/intent.json
+Exit code: 0
+Revision 2 also accepts intent with a note.
+$ pyang -P /usr/local/share/yang/modules/ietf --check-update-from old/wic2005-intent.yang /tmp/tmpayr2_5br/wic2005-intent.yang
+/tmp/tmpayr2_5br/wic2005-intent.yang:57: error: the range has been illegally restricted (RFC 7950: sec. 11, p5, bullet 3)
+Exit code: 1
+BREAKING CHANGE CAUGHT: raising the minimum would reject VLAN 10.

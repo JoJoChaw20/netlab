@@ -1,0 +1,6 @@
+﻿Probe: dst 10.19.40.5/24
+YANG: VALID
+Lab API: HTTP 422
+{
+  "error": "dst must be a network in CIDR form, such as 10.0.10.0/24"
+}
